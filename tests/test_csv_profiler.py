@@ -142,3 +142,23 @@ def test_binary_file_exits_2_and_utf16_still_reads(tmp_path):
 def test_sample_must_be_positive(write):
     rc, _, err = run_main(mod, [str(write("d.csv", "a,b\n1,2\n")), "--sample", "0"])
     assert rc == 2 and "1 or more" in err
+
+
+def test_non_finite_numbers_explain_the_inferred_type(write):
+    for value, inferred in [("1e999", "string"), ("NaN", "integer"), ("-inf", "string")]:
+        f = write("numbers.csv", f"amount,id\n2,a\n{value},b\n4,c\n")
+        rc, profile = run_json(mod, [str(f), "--json"])
+        assert rc == 0
+        assert profile["columns"][0]["type"] == inferred
+        warning = f"column amount has 1 non-finite value ({value})"
+        assert any(warning in w for w in profile["warnings"])
+        rc, out, _ = run_main(mod, [str(f), "--strict"])
+        assert rc == 1 and warning in out
+
+
+def test_non_finite_warning_counts_values_and_skips_text_columns(write):
+    f = write("mixed.csv", "amount,label\n12,west\ninf,NaN\n1e999,east\n")
+    _, profile = run_json(mod, [str(f), "--json"])
+    warnings = [w for w in profile["warnings"] if "non-finite" in w]
+    assert len(warnings) == 1
+    assert "column amount has 2 non-finite values" in warnings[0]

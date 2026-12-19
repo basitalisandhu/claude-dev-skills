@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows Keep
 
 ## [Unreleased]
 
+### Added
+
+- CSV profiler reports non-finite values in numeric data, including overflow and NaN, in text and JSON warnings.
+
 ## [0.4.1] - 2026-10-26
 
 ### Fixed

@@ -134,6 +134,26 @@ def profile_column(name: str, values: list[str], top: int) -> dict:
         lengths = [len(v) for v in non_null]
         col.update({"min": min(non_null), "max": max(non_null), "min_length": min(lengths), "max_length": max(lengths), "mean_length": round(statistics.fmean(lengths), 1),
                     "leading_or_trailing_space": sum(1 for v in values if v != v.strip() and v.strip() not in NULLS)})
+    # Keep the existing type and null counts, including NaN as a null marker.
+    if ("string" in present or nulls) and set(present) <= {"integer", "number", "string"}:
+        count = 0
+        example = ""
+        for raw in values:
+            value = raw.strip()
+            if value in NULLS and value.lower() != "nan":
+                continue
+            try:
+                number = to_number(value)
+            except ValueError:
+                break  # Ordinary text in the column.
+            if not math.isfinite(number):
+                if not count:
+                    example = value[:60]
+                count += 1
+        else:
+            if count:
+                col["non_finite_count"] = count
+                col["non_finite_example"] = example
     return col
 
 
@@ -192,6 +212,9 @@ def profile(path: Path, delimiter: str | None, has_header: bool, sample: int | N
     if dup_headers:
         warnings.append("duplicate header names: " + ", ".join(dup_headers))
     for c in columns:
+        if count := c.get("non_finite_count"):
+            noun = "value" if count == 1 else "values"
+            warnings.append(f"column {c['name']} has {count} non-finite {noun} ({c['non_finite_example']}), typed as {c['type']}")
         if c["type"] == "empty":
             warnings.append(f"column {c['name']} is entirely empty")
         elif c["distinct"] == 1 and c["nulls"] == 0 and c["count"] > 1:
